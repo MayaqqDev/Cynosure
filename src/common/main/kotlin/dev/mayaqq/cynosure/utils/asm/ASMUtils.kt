@@ -31,7 +31,7 @@ public fun ClassLoader.getClassByteArray(className: String): ByteArray? {
         while ((inputStream.read(buffer).also { len = it }) > 0) {
             outputStream.write(buffer, 0, len)
         }
-        outputStream.toByteArray()
+        outputStream.toByteArray().takeIf { it.isNotEmpty() }
     }
     /*
     val className: String = classFileFromName(name)
@@ -58,4 +58,5 @@ public fun readStream(stream: InputStream): ByteArray {
     return buffer.toByteArray()
 }
 
-public fun classFileFromName(name: String): String = name.replace('.', '/') + ".class"
+public fun classFileFromName(name: String): String =
+    name.trimStart('/').removeSuffix(".class").replace('.', '/') + ".class"

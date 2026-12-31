@@ -1,9 +1,11 @@
 package dev.mayaqq.cynosure.core
 
 import dev.mayaqq.cynosure.core.mod.Mod
+import dev.mayaqq.cynosure.utils.asm.classFileFromName
 import invoke.kitty.kritter.platform.Side
 import net.fabricmc.api.EnvType
 import net.fabricmc.loader.api.FabricLoader
+import net.fabricmc.loader.impl.launch.FabricLauncher
 import net.fabricmc.loader.impl.launch.FabricLauncherBase
 import net.minecraft.client.Minecraft
 import net.minecraft.server.MinecraftServer
@@ -72,5 +74,43 @@ internal object GameInstanceImpl : GameInstance {
         else currentServer ?: error("Cannot get server executor before server is loaded")
     }
 
-    override fun getClassBytes(className: String): ByteArray = FabricLauncherBase.getLauncher().getClassByteArray(className, false)
+    override fun getClassBytes(className: String): ByteArray =
+        FabricLauncherBase.getLauncher()?.let { readClassBytes(it, className) }
+            ?: error("Could not read class bytes for '$className'")
+}
+
+internal fun readClassBytes(launcher: FabricLauncher, className: String): ByteArray? {
+    val normalizedName = className.trimStart('/').removeSuffix(".class")
+    if (normalizedName.isBlank()) return null
+
+    val binaryName = normalizedName.replace('/', '.')
+    val launcherBytes = try {
+        launcher.getClassByteArray(binaryName, false)
+    } catch (_: Exception) {
+        null
+    }
+    if (launcherBytes != null && launcherBytes.isNotEmpty()) {
+        return launcherBytes
+    }
+
+    val resourcePath = classFileFromName(normalizedName)
+    val resourceBytes = try {
+        launcher.getResourceAsStream(resourcePath)?.use { it.readBytes() }
+    } catch (_: Exception) {
+        null
+    }
+    if (resourceBytes != null && resourceBytes.isNotEmpty()) {
+        return resourceBytes
+    }
+
+    val classLoaderBytes = try {
+        launcher.targetClassLoader?.getResourceAsStream(resourcePath)?.use { it.readBytes() }
+    } catch (_: Exception) {
+        null
+    }
+    if (classLoaderBytes != null && classLoaderBytes.isNotEmpty()) {
+        return classLoaderBytes
+    }
+
+    return null
 }
